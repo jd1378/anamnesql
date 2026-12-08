@@ -295,10 +295,10 @@ Deno.test("failed replies are not cached, accepted ones are", async () => {
 
 Deno.test("batches split on the token limit", async () => {
   const llm = new ScriptedLlm([reply([])]);
-  const { memory } = open(llm, { batchTokens: 10, countTokens: (t) => t.length });
+  const { memory } = open(llm, { batchTokens: 13, countTokens: (t) => t.length });
   for (const text of ["aaaaaa", "bbbbbb", "cccccc"]) memory.addEpisode("u", { role: "user", content: text });
   const report = await memory.extract("u");
-  assertEquals(report.batches, 3);
+  assertEquals(report.batches, 2);
   assertEquals(report.episodes, 3);
 });
 
@@ -567,4 +567,31 @@ Deno.test("renderFact marks future-dated facts as starting", () => {
   };
   assertStringIncludes(renderFact({ ...base, validAt: T0 + DAY }), "starting 2026-01-02");
   assertStringIncludes(renderFact({ ...base, validAt: T0 - DAY }), "since 2025-12-31");
+});
+
+Deno.test("oversized episodes are split so each extraction prompt stays bounded", async () => {
+  const llm = new ScriptedLlm([reply([])]);
+  const { memory } = open(llm, { batchTokens: 20, countTokens: (t) => t.length });
+  const big = Array.from({ length: 30 }, (_, i) => `line ${i}`).join("\n");
+  const first = memory.addEpisode("u", { role: "user", content: big, source: "paste" });
+  const parts = memory.store.pendingEpisodes("u", 3, 100);
+  assert(parts.length > 1);
+  assertEquals(parts[0].id, first);
+  assert(parts.every((p) => p.content.length <= 10));
+  assertEquals(parts[0].source, `paste#part1/${parts.length}`);
+  await memory.extract("u");
+  for (const r of llm.requests) {
+    const episodesSection = r.prompt.split("EPISODES:")[1];
+    assert(episodesSection.length < 400);
+  }
+});
+
+Deno.test("server errors count as attempts so a poison batch is eventually skipped", async () => {
+  const failing: Llm = { complete: () => Promise.reject(new Error("context size exceeded")) };
+  const { memory } = open(failing, { maxAttempts: 2 });
+  memory.addEpisode("u", { role: "user", content: "hello there" });
+  await assertRejects(() => memory.extract("u"), Error, "context size");
+  assertEquals(memory.pendingCount("u"), 1);
+  await assertRejects(() => memory.extract("u"), Error, "context size");
+  assertEquals(memory.pendingCount("u"), 0);
 });

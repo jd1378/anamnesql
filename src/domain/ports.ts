@@ -18,9 +18,13 @@ export interface Embedder {
   embed(texts: readonly string[]): Promise<Float32Array[]>;
 }
 
-/** Estimates tokens for budgeting. The default assumes about 4 characters per token. */
+/** Estimates tokens for budgeting. Pass a real tokenizer count when one is available. */
 export type TokenCounter = (text: string) => number;
 
-export const approximateTokens: TokenCounter = (text) => Math.ceil(text.length / 4);
+/**
+ * Deliberately pessimistic: English averages about 4 characters per token, but Persian, Arabic,
+ * CJK and code are denser, and overestimating only costs a little packing efficiency.
+ */
+export const approximateTokens: TokenCounter = (text) => Math.ceil(text.length / 3);
 
 export type Clock = () => number;

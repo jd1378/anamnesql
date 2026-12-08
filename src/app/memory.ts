@@ -8,6 +8,7 @@ import {
   isGrounded,
   parseExtraction,
 } from "../domain/extraction.ts";
+import { splitText } from "../domain/chunking.ts";
 import { toFtsQuery } from "../domain/fts_query.ts";
 import { type NameCandidate, normalizeName, normalizePredicate, resolveName } from "../domain/names.ts";
 import { approximateTokens, type Clock, type Embedder, type Llm, type TokenCounter } from "../domain/ports.ts";
@@ -49,7 +50,10 @@ export interface MemoryOptions {
   countTokens?: TokenCounter;
   /** Recency half-life for ranking. Pinned facts never decay. Default 180 days. */
   halfLifeDays?: number;
-  /** Episode tokens per extraction call. Default 6000. */
+  /**
+   * Episode tokens per extraction call. Default 6000. The whole call stays below roughly
+   * batchTokens + 3000 (instructions, known entities, candidate facts) + 4000 (reply).
+   */
   batchTokens?: number;
   /** Extraction attempts per episode before it is skipped. Default 3. */
   maxAttempts?: number;
@@ -175,17 +179,28 @@ export class Memory {
     return run;
   }
 
-  /** Stores raw input. Cheap and synchronous; call extract() later to derive facts. */
+  /**
+   * Stores raw input. Cheap and synchronous; call extract() later to derive facts.
+   * Content longer than half a batch is split into several episodes, so no single extraction
+   * prompt can outgrow the model's context. Returns the id of the first (or only) episode.
+   */
   addEpisode(scope: string, input: NewEpisodeInput): number {
     if (!input.content.trim()) throw new RangeError("episode content is empty");
-    return this.store.insertEpisode({
-      scope,
-      role: input.role,
-      content: input.content,
-      observedAt: input.observedAt ?? this.#clock(),
-      trust: input.trust ?? "user",
-      source: input.source ?? null,
-    }, this.#clock());
+    const now = this.#clock();
+    const parts = splitText(input.content, Math.max(1, Math.floor(this.#batchTokens / 2)), this.#tokens);
+    return this.store.transaction(() => {
+      const ids = parts.map((content, i) =>
+        this.store.insertEpisode({
+          scope,
+          role: input.role,
+          content,
+          observedAt: input.observedAt ?? now,
+          trust: input.trust ?? "user",
+          source: parts.length > 1 ? `${input.source ?? ""}#part${i + 1}/${parts.length}` : input.source ?? null,
+        }, now)
+      );
+      return ids[0];
+    });
   }
 
   /** Number of episodes still waiting for extraction. */
@@ -520,7 +535,11 @@ export class Memory {
         );
         break;
       } catch (e) {
-        if (!(e instanceof ExtractionFormatError)) throw e;
+        if (e instanceof ExtractionFormatError) continue;
+        // Server errors (context exceeded, timeouts) count as an attempt, so a batch that can
+        // never succeed is eventually skipped instead of blocking every later extract() call.
+        this.store.recordAttempt(batch.map((ep) => ep.id));
+        throw e;
       }
     }
     if (!extraction) {
