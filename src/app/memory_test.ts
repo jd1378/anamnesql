@@ -595,3 +595,11 @@ Deno.test("server errors count as attempts so a poison batch is eventually skipp
   await assertRejects(() => memory.extract("u"), Error, "context size");
   assertEquals(memory.pendingCount("u"), 0);
 });
+
+Deno.test("forget with a scope refuses facts from another scope", () => {
+  const { memory } = open();
+  const id = memory.remember("alice", { text: "alice note" });
+  assertEquals(memory.forget(id, "bob"), false);
+  assertEquals(memory.facts("alice").length, 1);
+  assertEquals(memory.forget(id, "alice"), true);
+});

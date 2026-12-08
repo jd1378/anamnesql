@@ -275,10 +275,14 @@ export class Memory {
     });
   }
 
-  /** Retracts a fact: it stays in history but is no longer recalled. */
-  forget(factId: number): boolean {
+  /**
+   * Retracts a fact: it stays in history but is no longer recalled. Pass the scope whenever
+   * the id comes from user input, so one user can never retract another user's facts.
+   */
+  forget(factId: number, scope?: string): boolean {
     const fact = this.store.getFact(factId);
     if (!fact || fact.expiredAt !== null) return false;
+    if (scope !== undefined && fact.scope !== scope) return false;
     this.store.expireFact(factId, this.#clock(), null, null);
     return true;
   }

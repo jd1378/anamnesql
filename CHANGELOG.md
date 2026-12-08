@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+- `forget(factId, scope)` refuses facts from another scope; pass the scope whenever the id comes from user input.
+
 ## 0.1.2
 
 - Documented every exported symbol; doc lint now runs in CI.
