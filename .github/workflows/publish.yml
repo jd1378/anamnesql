@@ -10,7 +10,13 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout cannot fetch from SHA-256 repositories yet, so fetch the commit directly.
+      - name: checkout (sha256 repository)
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}"
+          git fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
