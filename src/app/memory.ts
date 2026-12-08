@@ -68,6 +68,11 @@ export interface MemoryOptions {
    * even when the model forgets to say so. Default DEFAULT_SINGLE_VALUED_PREDICATES.
    */
   singleValuedPredicates?: readonly string[];
+  /**
+   * Extra, app-specific rules appended to the extraction instructions, for example how to keep
+   * references like "image #12" that the app can resolve later.
+   */
+  extractionHints?: string;
 }
 
 /** Common one-value-at-a-time relations, in normalized snake_case form. */
@@ -177,6 +182,7 @@ export class Memory {
   readonly #maxAttempts: number;
   readonly #cacheLlm: boolean;
   readonly #singleValued: ReadonlySet<string>;
+  readonly #extractionSystem: string;
   readonly #ownsDb: boolean;
   #queue: Promise<unknown> = Promise.resolve();
 
@@ -193,6 +199,9 @@ export class Memory {
     this.#batchTokens = options.batchTokens ?? 6000;
     this.#maxAttempts = options.maxAttempts ?? 3;
     this.#cacheLlm = options.cacheLlm ?? true;
+    this.#extractionSystem = options.extractionHints?.trim()
+      ? `${EXTRACTION_SYSTEM}\n\nApp-specific rules:\n${options.extractionHints.trim()}`
+      : EXTRACTION_SYSTEM;
     this.#singleValued = new Set(
       (options.singleValuedPredicates ?? DEFAULT_SINGLE_VALUED_PREDICATES).map(normalizePredicate),
     );
@@ -575,7 +584,7 @@ export class Memory {
       try {
         extraction = await this.#complete(
           llm,
-          EXTRACTION_SYSTEM,
+          this.#extractionSystem,
           attempt,
           maxTokens,
           (reply) => parseExtraction(reply, batch.length),

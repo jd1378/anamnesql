@@ -625,3 +625,11 @@ Deno.test("purgeScope deletes one scope's data and leaves others intact", async 
   assertEquals(memory.facts("other").length, 1);
   assertEquals((await memory.recall("other", "dog")).facts.length, 1);
 });
+
+Deno.test("extractionHints are appended to the extraction instructions", async () => {
+  const llm = new ScriptedLlm([reply([])]);
+  const { memory } = open(llm, { extractionHints: "Keep references like image #12 in fact text." });
+  memory.addEpisode("u", { role: "assistant", content: "[Generated image #12: a red fox]" });
+  await memory.extract("u");
+  assertStringIncludes(llm.requests[0].system, "App-specific rules:\nKeep references like image #12");
+});

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5
+
+- `extractionHints` option appends app-specific rules to the extraction instructions.
+
 ## 0.1.4
 
 - `purgeScope(scope)` permanently deletes everything stored for a scope (for "erase my data").
