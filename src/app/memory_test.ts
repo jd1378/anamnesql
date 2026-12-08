@@ -652,3 +652,37 @@ Deno.test("recall uses embedQuery for the query when the embedder has one", asyn
   assertEquals((await memory.recall("u", "canine")).facts[0].text, "Javad adopted a puppy named Kiwi");
   assertEquals(queried, "canine");
 });
+
+Deno.test("an extraction that outlives a purge writes nothing back, even to reused rows", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const slow: Llm = {
+    complete: async () => {
+      await gate;
+      return reply([livesTehran]);
+    },
+  };
+  const { memory } = open(slow, { cacheLlm: false });
+  memory.addEpisode("u", { role: "user", content: "I live in Tehran." });
+  const running = memory.extract("u");
+  await new Promise((r) => setTimeout(r, 0));
+  memory.purgeScope("u");
+  // Someone else's episode arrives meanwhile; its id must differ from the purged one.
+  const other = memory.addEpisode("bob", { role: "user", content: "I live in Paris." });
+  release();
+  await running;
+  const count = (sql: string) => (memory.store.db.prepare(sql).get() as { n: number }).n;
+  assertEquals(count("SELECT COUNT(*) AS n FROM facts"), 0);
+  assertEquals(count("SELECT COUNT(*) AS n FROM entities"), 0);
+  assertEquals(memory.pendingCount("bob"), 1, "bob's episode is not marked extracted");
+  assert(other > 1, "ids are never reused");
+});
+
+Deno.test("purgeScope clears cached model replies, which may hold the scope's text", async () => {
+  const llm = new ScriptedLlm([reply([livesTehran])]);
+  const { memory } = open(llm);
+  memory.addEpisode("u", { role: "user", content: "I live in Tehran." });
+  await memory.extract("u");
+  memory.purgeScope("u");
+  assertEquals((memory.store.db.prepare("SELECT COUNT(*) AS n FROM llm_cache").get() as { n: number }).n, 0);
+});

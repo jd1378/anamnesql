@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.7
+
+- An extraction whose scope was purged (or whose episodes were deleted) while the model was answering writes nothing back.
+- Row ids of episodes, entities, facts and the recall log are never reused (schema v2 rebuilds these tables with AUTOINCREMENT; existing data is kept), so stale ids cannot reach rows created since.
+- `purgeScope` also clears the model reply cache, which can hold the scope's text.
+
 ## 0.1.6
 
 - Optional `Embedder.embedQuery()` for models that format queries differently from documents.

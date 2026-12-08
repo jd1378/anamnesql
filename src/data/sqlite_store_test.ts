@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { DatabaseSync } from "node:sqlite";
 import { type FactFilter, type NewFact, SqliteStore } from "./sqlite_store.ts";
 import { migrate, SCHEMA_VERSION } from "./schema.ts";
@@ -278,4 +278,34 @@ Deno.test("profileFacts ranks pinned then important", () => {
   const pinned = store.insertFact(fact({ subjectId: javad, text: "pinned", importance: 2 }), NOW);
   store.setPinned(pinned, true);
   assertEquals(store.profileFacts(filter(), 3).map((f) => f.text), ["pinned", "core", "trivia"]);
+});
+
+Deno.test("a v1 database is upgraded to ids that are never reused, keeping its data", () => {
+  const db = new DatabaseSync(":memory:");
+  migrate(db);
+  // Recreate the old v1 shape: plain INTEGER PRIMARY KEY.
+  db.exec("PRAGMA foreign_keys = OFF");
+  for (const t of ["episodes", "entities", "facts", "recall_log"]) {
+    const sql = (db.prepare("SELECT sql FROM sqlite_master WHERE name = ?").get(t) as { sql: string }).sql;
+    const extras = db.prepare(
+      "SELECT sql FROM sqlite_master WHERE tbl_name = ? AND type IN ('index','trigger') AND sql IS NOT NULL",
+    ).all(t) as Array<{ sql: string }>;
+    db.exec(`DROP TABLE ${t}`);
+    db.exec(sql.replace(" AUTOINCREMENT", ""));
+    for (const e of extras) db.exec(e.sql);
+  }
+  db.exec("PRAGMA user_version = 1");
+  db.exec(
+    "INSERT INTO episodes (scope, role, content, trust, observed_at, created_at) VALUES ('u', 'user', 'hello world', 'user', 0, 0)",
+  );
+  migrate(db);
+  assertEquals((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, SCHEMA_VERSION);
+  assertStringIncludes(
+    (db.prepare("SELECT sql FROM sqlite_master WHERE name = 'episodes'").get() as { sql: string }).sql,
+    "AUTOINCREMENT",
+  );
+  assertEquals(
+    (db.prepare("SELECT COUNT(*) AS n FROM episodes_fts WHERE episodes_fts MATCH 'hello'").get() as { n: number }).n,
+    1,
+  );
 });

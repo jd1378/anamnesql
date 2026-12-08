@@ -511,6 +511,8 @@ export class SqliteStore {
     this.db.prepare("DELETE FROM episodes WHERE scope = ?").run(scope);
     this.db.prepare("DELETE FROM profiles WHERE scope = ?").run(scope);
     this.db.prepare("DELETE FROM recall_log WHERE scope = ?").run(scope);
+    // Cached replies hold extracted text and are not keyed by scope; it is only a cache.
+    this.db.prepare("DELETE FROM llm_cache").run();
   }
 
   pruneRecallLog(olderThan: number): void {

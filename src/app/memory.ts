@@ -616,6 +616,10 @@ export class Memory {
     labels: Map<string, Fact>,
     report: ExtractReport,
   ): number[] {
+    // The model call took a while: if the scope was purged (or the episodes deleted) meanwhile,
+    // nothing may be written back, and stale ids must not touch rows that now belong to others.
+    const live = this.store.getEpisodes(batch.map((e) => e.id)).filter((e) => e.scope === scope);
+    if (live.length !== batch.length) return [];
     const now = this.#clock();
     const candidates = this.store.entityCandidates(scope);
     const resolve = (name: string, type: string | null): number => {
@@ -695,7 +699,7 @@ export class Memory {
       }
       for (const targetId of targets) {
         const current = this.store.getFact(targetId);
-        if (!current || current.expiredAt !== null || current.id === factId) continue;
+        if (!current || current.scope !== scope || current.expiredAt !== null || current.id === factId) continue;
         // Only facts about the same subject can be retired, and never by less trusted evidence.
         if (current.subjectId !== subjectId || TRUST_RANK[trust] > TRUST_RANK[current.trust]) continue;
         const action = resolveSupersede(current, { validAt: fact.validAt, invalidAt: fact.invalidAt }, observedAt);
@@ -722,7 +726,7 @@ export class Memory {
     const labelled = fact.duplicateOf ? labels.get(fact.duplicateOf) : undefined;
     if (labelled && labelled.subjectId === subjectId && labelled.positive === fact.positive) {
       const current = this.store.getFact(labelled.id);
-      if (current && current.expiredAt === null) return current;
+      if (current && current.scope === scope && current.expiredAt === null) return current;
     }
     const same = this.store.factsAbout(this.#filter(scope, { minTrust: "untrusted" }), [subjectId], 200).find((f) =>
       f.subjectId === subjectId &&

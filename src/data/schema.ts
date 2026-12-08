@@ -1,7 +1,31 @@
 import type { DatabaseSync } from "node:sqlite";
 
+/**
+ * Rebuilds tables so row ids are never reused (AUTOINCREMENT): an extraction that outlives a
+ * purge must not reach rows created since with the same ids. SQLite's table-rebuild procedure;
+ * foreign keys must be off and no transaction open.
+ */
+function makeIdsPermanent(db: DatabaseSync, tables: readonly string[]): void {
+  for (const table of tables) {
+    const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as
+      | { sql: string }
+      | undefined;
+    if (!row || /AUTOINCREMENT/i.test(row.sql)) continue;
+    const create = row.sql.replace(/\bid\s+INTEGER\s+PRIMARY\s+KEY\b/i, "id INTEGER PRIMARY KEY AUTOINCREMENT");
+    const extras = db.prepare(
+      "SELECT sql FROM sqlite_master WHERE tbl_name = ? AND type IN ('index', 'trigger') AND sql IS NOT NULL",
+    ).all(table) as Array<{ sql: string }>;
+    db.exec(create.replace(new RegExp(`^CREATE TABLE\\s+"?${table}"?`, "i"), `CREATE TABLE ${table}__rebuild`));
+    db.exec(`INSERT INTO ${table}__rebuild SELECT * FROM ${table}`);
+    db.exec(`DROP TABLE ${table}`);
+    db.exec(`ALTER TABLE ${table}__rebuild RENAME TO ${table}`);
+    for (const e of extras) db.exec(e.sql);
+  }
+  if (db.prepare("PRAGMA foreign_key_check").all().length) throw new Error("foreign key check failed after rebuild");
+}
+
 /** Each entry upgrades the schema by one version. Append only; never edit a shipped migration. */
-const MIGRATIONS: readonly string[] = [
+const MIGRATIONS: ReadonlyArray<string | ((db: DatabaseSync) => void)> = [
   `
   CREATE TABLE episodes (
     id INTEGER PRIMARY KEY,
@@ -124,6 +148,8 @@ const MIGRATIONS: readonly string[] = [
     fact_ids TEXT NOT NULL
   );
   `,
+  // v2: ids are never reused.
+  (db) => makeIdsPermanent(db, ["episodes", "entities", "facts", "recall_log"]),
 ];
 
 /** Schema version this library creates and expects (stored in PRAGMA user_version). */
@@ -131,15 +157,18 @@ export const SCHEMA_VERSION: number = MIGRATIONS.length;
 
 /** Brings the database to the latest schema inside one transaction per step. Idempotent. */
 export function migrate(db: DatabaseSync): void {
-  db.exec("PRAGMA foreign_keys = ON");
+  // Off while migrating: rebuilding a table that others reference needs it.
+  db.exec("PRAGMA foreign_keys = OFF");
   const current = Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
   if (current > MIGRATIONS.length) {
     throw new Error(`database schema v${current} is newer than this library (v${MIGRATIONS.length})`);
   }
   for (let version = current; version < MIGRATIONS.length; version++) {
+    const step = MIGRATIONS[version];
     db.exec("BEGIN IMMEDIATE");
     try {
-      db.exec(MIGRATIONS[version]);
+      if (typeof step === "function") step(db);
+      else db.exec(step);
       db.exec(`PRAGMA user_version = ${version + 1}`);
       db.exec("COMMIT");
     } catch (e) {
@@ -147,4 +176,5 @@ export function migrate(db: DatabaseSync): void {
       throw e;
     }
   }
+  db.exec("PRAGMA foreign_keys = ON");
 }
