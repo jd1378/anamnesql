@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+
+- Optional `Embedder.embedQuery()` for models that format queries differently from documents.
+
 ## 0.1.5
 
 - `extractionHints` option appends app-specific rules to the extraction instructions.

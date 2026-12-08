@@ -20,8 +20,13 @@ export interface Embedder {
   readonly model: string;
   /** Length of every vector the model returns. */
   readonly dimensions: number;
-  /** Embeds texts in order; must return one vector per text. */
+  /** Embeds stored texts (facts, passages) in order; must return one vector per text. */
   embed(texts: readonly string[]): Promise<Float32Array[]>;
+  /**
+   * Embeds a search query. Optional: many models want a different input format for queries
+   * than for documents (for example a "query:" prefix). Falls back to embed().
+   */
+  embedQuery?(text: string): Promise<Float32Array>;
 }
 
 /** Estimates tokens for budgeting. Pass a real tokenizer count when one is available. */

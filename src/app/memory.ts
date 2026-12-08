@@ -433,7 +433,9 @@ export class Memory {
       }
     }
     if (this.#embedder) {
-      const [qv] = await this.#embedder.embed([query]);
+      const qv = this.#embedder.embedQuery
+        ? await this.#embedder.embedQuery(query)
+        : (await this.#embedder.embed([query]))[0];
       const ranked = this.store.factVectors(filter, this.#embedder.model)
         .map(({ id, vector }) => ({ id, score: cosine(qv, vector) }))
         .filter((x) => x.score > 0.2)

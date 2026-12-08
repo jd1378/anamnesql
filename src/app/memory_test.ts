@@ -633,3 +633,22 @@ Deno.test("extractionHints are appended to the extraction instructions", async (
   await memory.extract("u");
   assertStringIncludes(llm.requests[0].system, "App-specific rules:\nKeep references like image #12");
 });
+
+Deno.test("recall uses embedQuery for the query when the embedder has one", async () => {
+  const base = new FakeEmbedder();
+  let queried = "";
+  const embedder: Embedder = {
+    model: base.model,
+    dimensions: base.dimensions,
+    embed: (t) => base.embed(t),
+    embedQuery: async (q) => {
+      queried = q;
+      return (await base.embed([q]))[0];
+    },
+  };
+  const { memory } = open(undefined, { embedder });
+  memory.remember("u", { text: "Javad adopted a puppy named Kiwi" });
+  await memory.embedPending("u");
+  assertEquals((await memory.recall("u", "canine")).facts[0].text, "Javad adopted a puppy named Kiwi");
+  assertEquals(queried, "canine");
+});
