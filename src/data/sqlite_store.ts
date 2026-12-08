@@ -494,6 +494,25 @@ export class SqliteStore {
     );
   }
 
+  /** Deletes everything stored for a scope: episodes, entities, facts, vectors, profile and logs. */
+  purgeScope(scope: string): void {
+    this.db.prepare(
+      `DELETE FROM embeddings WHERE owner = 'fact' AND owner_id IN (SELECT id FROM facts WHERE scope = ?)`,
+    ).run(scope);
+    this.db.prepare(
+      `DELETE FROM embeddings WHERE owner = 'episode' AND owner_id IN (SELECT id FROM episodes WHERE scope = ?)`,
+    ).run(scope);
+    this.db.prepare("UPDATE facts SET superseded_by = NULL WHERE scope = ?").run(scope);
+    this.db.prepare("DELETE FROM facts WHERE scope = ?").run(scope);
+    this.db.prepare(
+      "DELETE FROM entity_names_fts WHERE entity_id IN (SELECT id FROM entities WHERE scope = ?)",
+    ).run(scope);
+    this.db.prepare("DELETE FROM entities WHERE scope = ?").run(scope);
+    this.db.prepare("DELETE FROM episodes WHERE scope = ?").run(scope);
+    this.db.prepare("DELETE FROM profiles WHERE scope = ?").run(scope);
+    this.db.prepare("DELETE FROM recall_log WHERE scope = ?").run(scope);
+  }
+
   pruneRecallLog(olderThan: number): void {
     this.db.prepare("DELETE FROM recall_log WHERE at < ?").run(olderThan);
   }

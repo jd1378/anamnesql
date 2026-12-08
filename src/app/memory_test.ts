@@ -603,3 +603,25 @@ Deno.test("forget with a scope refuses facts from another scope", () => {
   assertEquals(memory.facts("alice").length, 1);
   assertEquals(memory.forget(id, "alice"), true);
 });
+
+Deno.test("purgeScope deletes one scope's data and leaves others intact", async () => {
+  const llm = new ScriptedLlm([reply([livesTehran], [{ name: "Javad", aliases: ["JD"] }])]);
+  const embedder = new FakeEmbedder();
+  const { memory } = open(llm, { embedder });
+  memory.addEpisode("u", { role: "user", content: "I live in Tehran." });
+  await memory.extract("u");
+  memory.remember("u", { text: "a dog note" });
+  memory.remember("other", { text: "other dog note" });
+  memory.setProfile("u", "profile");
+  await memory.recall("u", "dog");
+  memory.purgeScope("u");
+  const count = (sql: string) => (memory.store.db.prepare(sql).get() as { n: number }).n;
+  assertEquals(count("SELECT COUNT(*) AS n FROM episodes WHERE scope = 'u'"), 0);
+  assertEquals(count("SELECT COUNT(*) AS n FROM facts WHERE scope = 'u'"), 0);
+  assertEquals(count("SELECT COUNT(*) AS n FROM entities WHERE scope = 'u'"), 0);
+  assertEquals(count("SELECT COUNT(*) AS n FROM recall_log WHERE scope = 'u'"), 0);
+  assertEquals(memory.getProfile("u"), null);
+  assertEquals(memory.store.searchEntities("u", '"jd"', 5), []);
+  assertEquals(memory.facts("other").length, 1);
+  assertEquals((await memory.recall("other", "dog")).facts.length, 1);
+});

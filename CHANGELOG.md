@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- `purgeScope(scope)` permanently deletes everything stored for a scope (for "erase my data").
+
 ## 0.1.3
 
 - `forget(factId, scope)` refuses facts from another scope; pass the scope whenever the id comes from user input.

@@ -287,6 +287,14 @@ export class Memory {
     return true;
   }
 
+  /**
+   * Permanently deletes everything stored for a scope, for example when a user asks to erase
+   * their data. Cached model replies are kept; they are keyed by content hash, not by scope.
+   */
+  purgeScope(scope: string): void {
+    this.store.transaction(() => this.store.purgeScope(scope));
+  }
+
   /** Pins or unpins a fact. Pinned facts never fade with age. */
   pin(factId: number, pinned = true): void {
     this.store.setPinned(factId, pinned);
