@@ -126,7 +126,8 @@ const MIGRATIONS: readonly string[] = [
   `,
 ];
 
-export const SCHEMA_VERSION = MIGRATIONS.length;
+/** Schema version this library creates and expects (stored in PRAGMA user_version). */
+export const SCHEMA_VERSION: number = MIGRATIONS.length;
 
 /** Brings the database to the latest schema inside one transaction per step. Idempotent. */
 export function migrate(db: DatabaseSync): void {

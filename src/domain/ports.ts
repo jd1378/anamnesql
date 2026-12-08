@@ -4,9 +4,13 @@ export interface Llm {
   complete(request: LlmRequest): Promise<string>;
 }
 
+/** One completion request. */
 export interface LlmRequest {
+  /** System instructions. */
   system: string;
+  /** User message with the data to process. */
   prompt: string;
+  /** Upper bound for the reply length. */
   maxTokens: number;
 }
 
@@ -14,7 +18,9 @@ export interface LlmRequest {
 export interface Embedder {
   /** Identifies the model and its input format; change it when either changes. */
   readonly model: string;
+  /** Length of every vector the model returns. */
   readonly dimensions: number;
+  /** Embeds texts in order; must return one vector per text. */
   embed(texts: readonly string[]): Promise<Float32Array[]>;
 }
 
@@ -25,6 +31,7 @@ export type TokenCounter = (text: string) => number;
  * Deliberately pessimistic: English averages about 4 characters per token, but Persian, Arabic,
  * CJK and code are denser, and overestimating only costs a little packing efficiency.
  */
-export const approximateTokens: TokenCounter = (text) => Math.ceil(text.length / 3);
+export const approximateTokens: TokenCounter = (text: string): number => Math.ceil(text.length / 3);
 
+/** Returns the current time in ms since epoch. */
 export type Clock = () => number;

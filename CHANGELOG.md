@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2
+
+- Documented every exported symbol; doc lint now runs in CI.
+- CI runs the library on Node 22 and 24 (node:sqlite with FTS5 needs Node 22.16 or newer).
+- Tagged releases publish from GitHub Actions with provenance.
+
 ## 0.1.1
 
 - Split oversized episodes on insert so no extraction prompt can outgrow the model's context.

@@ -19,6 +19,10 @@ Long-term memory for LLM agents, stored as a temporal knowledge graph in a singl
   source; untrusted facts are never recalled by default and can never retire facts from more trusted sources, which
   limits memory poisoning through web content.
 
+## Runtimes
+
+Deno 2, and Node.js 22.16+ or 24+ (their `node:sqlite` includes FTS5). Bun is untested.
+
 ## Usage
 
 ```ts ignore

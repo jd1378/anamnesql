@@ -40,13 +40,17 @@ import {
   RETRY_NOTE,
 } from "./prompts.ts";
 
+/** Configuration for a Memory instance. */
 export interface MemoryOptions {
   /** A path to the SQLite file, or an open database. */
   database: string | DatabaseSync;
   /** Needed for extract() and refreshProfile(); recall works without it. */
   llm?: Llm;
+  /** Optional embeddings that add a semantic channel to recall. */
   embedder?: Embedder;
+  /** Current time in ms. Defaults to Date.now; override for tests or imports. */
   clock?: Clock;
+  /** Token estimator for batching and budgets. Defaults to approximateTokens. */
   countTokens?: TokenCounter;
   /** Recency half-life for ranking. Pinned facts never decay. Default 180 days. */
   halfLifeDays?: number;
@@ -82,27 +86,41 @@ export const DEFAULT_SINGLE_VALUED_PREDICATES: readonly string[] = [
   "relationship_status",
 ];
 
+/** A raw message or document to store as an episode. */
 export interface NewEpisodeInput {
+  /** Speaker or kind, for example "user", "assistant" or "web". */
   role: string;
+  /** The text exactly as observed. */
   content: string;
+  /** When it was said or written (ms). Relative dates resolve against it. Defaults to now. */
   observedAt?: number;
+  /** How far the content can be trusted. Defaults to "user". */
   trust?: Trust;
   /** Free-form origin, for example a URL or a chat id. */
   source?: string;
 }
 
+/** An explicit note, stored without calling the model. */
 export interface RememberInput {
+  /** The note text. */
   text: string;
   /** Who or what the note is about. Default "user". */
   subject?: string;
+  /** 1 (trivia) to 5 (core). Default 4. */
   importance?: number;
+  /** Pinned notes never fade with age. Default false. */
   pinned?: boolean;
+  /** Default "note". */
   kind?: FactKind;
+  /** Source trust. Default "user". */
   trust?: Trust;
 }
 
+/** Options for recall(). */
 export interface RecallOptions {
+  /** Maximum number of facts. Default 12. */
   limit?: number;
+  /** Token budget for facts and episodes together. Default 1500. */
   tokenBudget?: number;
   /** Graph expansion depth from entities named in the query. Default 1. */
   hops?: number;
@@ -116,19 +134,29 @@ export interface RecallOptions {
   track?: boolean;
 }
 
+/** Options for extract(). */
 export interface ExtractOptions {
+  /** Stop after this many model calls. Default unlimited. */
   maxBatches?: number;
   /** The user's name, so "I" in user episodes becomes this entity instead of a new "user" entity. */
   userName?: string;
 }
 
+/** What one extract() run did. */
 export interface ExtractReport {
+  /** Model calls made. */
   batches: number;
+  /** Episodes processed successfully. */
   episodes: number;
+  /** New facts stored. */
   added: number;
+  /** Extracted facts merged into existing ones. */
   duplicates: number;
+  /** Existing facts retired by newer ones. */
   superseded: number;
+  /** Why individual items were dropped, for logging. */
   rejected: string[];
+  /** Batches where the model never produced usable output. */
   failedBatches: number;
 }
 
@@ -138,6 +166,7 @@ export interface ExtractReport {
  * them by extract() and can always be rebuilt.
  */
 export class Memory {
+  /** @ignore Low-level storage for tests and debugging; not part of the stable API. */
   readonly store: SqliteStore;
   readonly #llm?: Llm;
   readonly #embedder?: Embedder;
@@ -151,6 +180,7 @@ export class Memory {
   readonly #ownsDb: boolean;
   #queue: Promise<unknown> = Promise.resolve();
 
+  /** Opens the database and brings its schema up to date. */
   constructor(options: MemoryOptions) {
     this.#ownsDb = typeof options.database === "string";
     const db = typeof options.database === "string" ? new DatabaseSync(options.database) : options.database;
@@ -168,6 +198,7 @@ export class Memory {
     );
   }
 
+  /** Closes the database if this instance opened it from a path. */
   close(): void {
     if (this.#ownsDb) this.store.db.close();
   }
@@ -252,6 +283,7 @@ export class Memory {
     return true;
   }
 
+  /** Pins or unpins a fact. Pinned facts never fade with age. */
   pin(factId: number, pinned = true): void {
     this.store.setPinned(factId, pinned);
   }
@@ -261,6 +293,7 @@ export class Memory {
     this.store.transaction(() => this.store.deleteEpisode(episodeId));
   }
 
+  /** Lists current facts, newest first; includeHistory adds retired ones. */
   facts(
     scope: string,
     options: { kind?: FactKind; limit?: number; offset?: number; includeHistory?: boolean; minTrust?: Trust } = {},
@@ -279,10 +312,12 @@ export class Memory {
     return this.store.factsAbout(this.#filter(scope, { includeHistory: true, minTrust: "untrusted" }), [id], limit);
   }
 
+  /** The always-on profile text, or null if none was written yet. */
   getProfile(scope: string): string | null {
     return this.store.getProfile(scope)?.content ?? null;
   }
 
+  /** Replaces the profile text by hand. */
   setProfile(scope: string, content: string): void {
     this.store.setProfile(scope, content.trim(), this.#clock());
   }
@@ -721,6 +756,7 @@ export function renderFact(f: ScoredFact | Fact): string {
   return `- ${f.text} (${meta})`;
 }
 
+/** One line for a raw episode, with its date and role, truncated to maxChars. */
 export function renderEpisode(e: Episode, maxChars = 600): string {
   const body = e.content.length > maxChars ? `${e.content.slice(0, maxChars)}...` : e.content;
   return `[${formatDay(e.observedAt)} ${e.role}] ${body}`;

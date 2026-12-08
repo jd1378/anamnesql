@@ -7,14 +7,26 @@ on:
 permissions:
   contents: read
 jobs:
-  test:
+  deno:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno fmt --check
-      - run: deno lint
-      - run: deno check mod.ts
-      - run: deno test --allow-read --allow-write --doc
+      - run: deno task check
+  node:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: ["22", "24"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: deno bundle --platform=node --external node:sqlite -o dist/anamnesql.mjs mod.ts
+      - run: node scripts/node_smoke.mjs dist/anamnesql.mjs
